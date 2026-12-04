@@ -1,0 +1,11 @@
+{
+  "name": "util-granola-to-gdrive",
+  "owner": { "name": "fredbrown-fv" },
+  "plugins": [
+    {
+      "name": "granola-to-gdrive",
+      "source": "./",
+      "description": "Archive your Granola meetings into a private Google Drive folder, one Google Doc per meeting."
+    }
+  ]
+}

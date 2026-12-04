@@ -6,7 +6,7 @@ and writes one Markdown file per meeting plus a manifest.json. Meeting content n
 needs to pass through an AI assistant: uploads use file references, and the helper
 commands print only metadata (titles, ids, hashes).
 
-Settings (environment variables, or a .env file next to this script):
+Settings (environment variables, or ~/.config/granola-to-gdrive/.env):
   GRANOLA_API_KEY   required. Also read from the macOS Keychain (service "granola-api").
   ME_EMAIL          required. Your work email: keeps meetings you own or were invited to.
   ME_NAME           required. Your name, used to label your own speech in transcripts.
@@ -37,14 +37,16 @@ SPEAKER_WARNING = (
 
 # ---------- API ----------
 
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "granola-to-gdrive" / ".env"
+
+
 def setting(name, default=None):
-    """Environment variable first, then the .env file next to this script."""
+    """Environment variable first, then ~/.config/granola-to-gdrive/.env."""
     v = os.environ.get(name)
     if v:
         return v.strip()
-    env = Path(__file__).with_name(".env")
-    if env.exists():
-        for line in env.read_text().splitlines():
+    if CONFIG.exists():
+        for line in CONFIG.read_text().splitlines():
             if line.strip().startswith(name + "="):
                 v = line.split("=", 1)[1].strip().strip('"').strip("'")
                 if v:
@@ -60,7 +62,7 @@ def api_key():
         return subprocess.run(["security", "find-generic-password", "-s", "granola-api", "-w"],
                               capture_output=True, text=True, check=True).stdout.strip()
     except subprocess.CalledProcessError:
-        sys.exit("No Granola API key found (Keychain service 'granola-api' or GRANOLA_API_KEY).")
+        sys.exit(f"No Granola API key found. Set GRANOLA_API_KEY in {CONFIG} (or Keychain service 'granola-api').")
 
 
 class Api:
@@ -267,7 +269,7 @@ def cmd_export(a):
     out.mkdir(parents=True, exist_ok=True)
     email, name = setting("ME_EMAIL"), setting("ME_NAME")
     if not email or not name:
-        sys.exit("Set ME_EMAIL and ME_NAME (environment or .env). See .env.example.")
+        sys.exit(f"Set ME_EMAIL and ME_NAME in {CONFIG} (see .env.example).")
     me = {"email": email.lower(), "name": name}
     # pad the API's created_* filters by a day, then filter on meeting start (local time)
     lo = datetime.fromisoformat(a.date_from).replace(tzinfo=TZ)
