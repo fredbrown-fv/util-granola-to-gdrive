@@ -26,9 +26,30 @@ the script as `python3 -I "$SKILL_DIR/granola_export.py" …`, using the absolut
   every batch.
 - Keep staging in `~/granola-archive/staging`, outside any git repo.
 
+## Windows: provisional and untested
+
+This skill was developed and tested on macOS only. If the shell is Windows (PowerShell
+or cmd, or a `C:\` home directory), tell the user up front that Windows support hasn't
+been tested and they should proceed carefully. Then:
+
+- Use `py` (or `python`) instead of `python3`, and PowerShell syntax for commands.
+- Ask them to run `py -m pip install tzdata` once if the script reports a missing
+  time zone.
+- The config file is `$HOME\.config\granola-to-gdrive\.env`. The same never-read rule
+  applies. The Keychain option is macOS only.
+- Use a short staging path such as `$HOME\granola-archive\staging` (Windows path
+  limit).
+- `plan` prints paths like `C:/Users/...`. The Drive connector may refuse a file
+  reference with a drive-letter colon. Upload **one** Doc first. If it's refused, stop
+  uploading, tell the user, and point them at the exported `.md` files in staging,
+  which they can upload to Drive by hand. Don't try to work around it by reading the
+  files or pasting their content.
+- Do a one-day export first and have the user check that Doc before running a full
+  week.
+
 ## 0. Preflight
 
-1. Check `python3 --version` is 3.9 or later.
+1. Check `python3 --version` (Windows: `py --version`) is 3.9 or later.
 2. Check the config file exists **without reading it**:
    `test -f ~/.config/granola-to-gdrive/.env && echo present`.
    If it's missing, tell the user to run the commands below themselves, then fill in

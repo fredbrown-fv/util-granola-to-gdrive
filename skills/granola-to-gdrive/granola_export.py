@@ -22,7 +22,7 @@ import argparse, csv, hashlib, json, os, re, subprocess, sys, threading, time, u
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 BASE = "https://public-api.granola.ai/v1"
 TZ = None  # set in main() from ARCHIVE_TZ
@@ -46,7 +46,7 @@ def setting(name, default=None):
     if v:
         return v.strip()
     if CONFIG.exists():
-        for line in CONFIG.read_text().splitlines():
+        for line in CONFIG.read_text(encoding="utf-8").splitlines():
             if line.strip().startswith(name + "="):
                 v = line.split("=", 1)[1].strip().strip('"').strip("'")
                 if v:
@@ -59,9 +59,11 @@ def api_key():
     if k:
         return k
     try:
+        if sys.platform != "darwin":
+            raise FileNotFoundError("Keychain is macOS only")
         return subprocess.run(["security", "find-generic-password", "-s", "granola-api", "-w"],
                               capture_output=True, text=True, check=True).stdout.strip()
-    except subprocess.CalledProcessError:
+    except (subprocess.CalledProcessError, FileNotFoundError):
         sys.exit(f"No Granola API key found. Set GRANOLA_API_KEY in {CONFIG} (or Keychain service 'granola-api').")
 
 
@@ -238,7 +240,7 @@ def render(note, me):
     org = ev.get("organiser") or "—"
     ppl = attendees(note)
     head = [f"# {title}", "",
-            f"**Date:** {start.strftime('%a, %b %-d, %Y, %-I:%M %p %Z')}", "",
+            f"**Date:** {start:%a, %b} {start.day}, {start.year}, {start.hour % 12 or 12}:{start:%M %p %Z}", "",
             f"**Organizer:** {org}", "",
             f"**Attendees:** {', '.join(person(p) for p in ppl) or '—'}", "",
             f"**Original Granola link:** {note.get('web_url') or '—'}", "",
@@ -299,10 +301,10 @@ def cmd_export(a):
         cat = week_folder(start)
         path = files / safe(cat) / f"{start:%Y-%m-%d %H%M} - {safe(title)}.md"
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(md, encoding="utf-8")
+        path.write_bytes(md.encode("utf-8"))
         return ("ok", {
             "id": note["id"], "title": title, "doc_title": f"{start:%Y-%m-%d %H%M} — {title}",
-            "date_local": f"{start:%Y-%m-%d %H:%M}", "drive_folder": cat, "path": str(path.resolve()),
+            "date_local": f"{start:%Y-%m-%d %H:%M}", "drive_folder": cat, "path": path.resolve().as_posix(),
             "sha256": hashlib.sha256(md.encode("utf-8")).hexdigest(),
             "attendees": [p.get("name") or p.get("email") for p in ppl],
             "granola_url": note.get("web_url"), "transcript_status": status,
@@ -329,10 +331,10 @@ def cmd_export(a):
 
 def cmd_index(a):
     out = Path(a.out)
-    docs = json.loads(Path(a.docs).read_text())  # {granola_id: drive_doc_id}
+    docs = json.loads(Path(a.docs).read_text(encoding="utf-8"))  # {granola_id: drive_doc_id}
     rows = []
     for mf in sorted(out.glob("**/manifest.json")):
-        rows += json.loads(mf.read_text())
+        rows += json.loads(mf.read_text(encoding="utf-8"))
     rows = {r["id"]: r for r in rows}.values()
     with open(out / "index.csv", "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
@@ -352,10 +354,10 @@ def cmd_index(a):
 
 def cmd_plan(a):
     """One line per Doc to upload: folder_id, title, file reference. Skips ids already in --docs."""
-    folders = json.loads(Path(a.folders).read_text())
-    done = json.loads(Path(a.docs).read_text()) if a.docs and Path(a.docs).exists() else {}
+    folders = json.loads(Path(a.folders).read_text(encoding="utf-8"))
+    done = json.loads(Path(a.docs).read_text(encoding="utf-8")) if a.docs and Path(a.docs).exists() else {}
     missing = set()
-    for m in json.loads((Path(a.out) / "manifest.json").read_text()):
+    for m in json.loads((Path(a.out) / "manifest.json").read_text(encoding="utf-8")):
         if m["id"] in done:
             continue
         fid = folders.get(m["drive_folder"])
@@ -369,12 +371,12 @@ def cmd_plan(a):
 
 def cmd_record(a):
     """Map uploaded Doc ids (given in `plan` order) to Granola ids in --docs."""
-    docs = json.loads(Path(a.docs).read_text()) if Path(a.docs).exists() else {}
-    todo = [m["id"] for m in json.loads((Path(a.out) / "manifest.json").read_text()) if m["id"] not in docs]
+    docs = json.loads(Path(a.docs).read_text(encoding="utf-8")) if Path(a.docs).exists() else {}
+    todo = [m["id"] for m in json.loads((Path(a.out) / "manifest.json").read_text(encoding="utf-8")) if m["id"] not in docs]
     if len(todo) != len(a.doc_ids):
         sys.exit(f"expected {len(todo)} doc ids, got {len(a.doc_ids)}")
     docs.update(zip(todo, a.doc_ids))
-    Path(a.docs).write_text(json.dumps(docs, indent=1))
+    Path(a.docs).write_text(json.dumps(docs, indent=1), encoding="utf-8")
     print(f"recorded {len(a.doc_ids)}; total {len(docs)}")
 
 
@@ -398,8 +400,16 @@ def main():
     rc.add_argument("--docs", required=True)
     rc.add_argument("doc_ids", nargs="+")
     a = p.parse_args()
+    # Windows consoles may default to a legacy code page; titles contain non-ASCII
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     global TZ
-    TZ = ZoneInfo(setting("ARCHIVE_TZ", "America/New_York"))
+    tz = setting("ARCHIVE_TZ", "America/New_York")
+    try:
+        TZ = ZoneInfo(tz)
+    except ZoneInfoNotFoundError:
+        sys.exit(f"Time zone '{tz}' not found. On Windows, install time zone data: py -m pip install tzdata")
     {"export": cmd_export, "index": cmd_index, "plan": cmd_plan, "record": cmd_record}[a.cmd](a)
 
 

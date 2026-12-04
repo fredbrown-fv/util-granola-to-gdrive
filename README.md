@@ -4,6 +4,13 @@ A Claude Code plugin (skill) that archives your Granola meetings (summary, priva
 notes and full transcript) into a **private** Google Drive folder. You get one Google
 Doc per meeting, grouped by week, plus an index spreadsheet.
 
+> [!WARNING]
+> **Developed and tested on macOS only.** Windows support is provisional: the script
+> has had fixes for known Windows problems (date formatting, line endings, console
+> encoding, time zone data), but it **has not been run on a Windows machine**. If
+> you're on Windows, read [Windows (provisional)](#windows-provisional) first, try a
+> single day before a full batch, and check the result in Drive before continuing.
+
 Meeting content stays out of Claude's context:
 
 - `granola_export.py` calls Granola's official API on your machine and writes Markdown
@@ -71,6 +78,38 @@ ARCHIVE_TZ=America/New_York
 On a Mac you can keep the key in the Keychain instead
 (`security add-generic-password -s granola-api -a "$USER" -w` prompts for it). Leave
 `GRANOLA_API_KEY` out of the file in that case.
+
+## Windows (provisional)
+
+**Untested. Be careful.** Differences from the Mac steps:
+
+- **Python:** install from python.org and start it with `py` (or `python`), not
+  `python3`.
+- **Time zone data:** Windows Python has no built-in time zone database. Run this once:
+  ```powershell
+  py -m pip install tzdata
+  ```
+- **Settings file:** it lives at `%USERPROFILE%\.config\granola-to-gdrive\.env`. Create
+  it in PowerShell, then open it in Notepad and add the same lines as above:
+  ```powershell
+  New-Item -ItemType File -Force "$HOME\.config\granola-to-gdrive\.env"
+  ```
+  ```powershell
+  notepad "$HOME\.config\granola-to-gdrive\.env"
+  ```
+  The macOS Keychain option doesn't exist on Windows; use the file.
+- **Uploads are the biggest unknown.** The Drive connector uploads by file path and
+  doesn't accept a `:` in it. Every Windows path starts with a drive letter (`C:/…`), so
+  uploads may be refused. Upload **one** Doc first. If it fails, stop: the export
+  still works, and the Markdown files in the staging folder are your archive. You
+  can upload them to Drive by hand (Drive converts `.md` to Docs on upload if that's
+  turned on in its settings).
+- **Long paths:** the staging folder is nested and file names include meeting titles.
+  Keep staging near the top of your user folder (for example `%USERPROFILE%\granola-archive`)
+  to stay under Windows' 260-character path limit.
+
+If you get it working, or it breaks, please open an issue with what you saw. Leave
+out any meeting content.
 
 ## Use
 

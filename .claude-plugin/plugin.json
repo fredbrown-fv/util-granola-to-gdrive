@@ -1,6 +1,6 @@
 {
   "name": "granola-to-gdrive",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Archive your Granola meetings (summary, private notes, transcript) into a private Google Drive folder, one Google Doc per meeting, without passing meeting content through Claude.",
   "author": { "name": "fredbrown-fv" },
   "license": "MIT",
