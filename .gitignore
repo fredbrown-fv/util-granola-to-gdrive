@@ -1,0 +1,11 @@
+.env
+.env.*
+!.env.example
+staging/
+manifest.json
+skipped.json
+docs.json
+folders.json
+index.csv
+__pycache__/
+.DS_Store
